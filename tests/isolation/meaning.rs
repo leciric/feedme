@@ -160,6 +160,7 @@ fn means(name: &str) -> Option<Means> {
         "next" => Address,
         "code" => Key("code"),
         "language" | "lang" => Text("en"),
+        "sidebar" => Text("collapsed"),
         "password" => Text(crate::common::PASSWORD),
 
         "version" | "restore" | "from" | "to" | "diff_from" | "at" => Number("1", Some("version")),

@@ -13,6 +13,7 @@ use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 
 use super::login::DEVICE_COOKIE;
+use super::sidebar::Sidebar;
 use super::{WebError, WebResult, activity};
 use crate::http::client_address;
 use crate::page::PageRequest;
@@ -118,6 +119,7 @@ pub struct Cx {
     since: i64,
     /// The address asked for.
     here: String,
+    sidebar: Sidebar,
 }
 
 impl FromRequestParts<App> for Cx {
@@ -125,6 +127,7 @@ impl FromRequestParts<App> for Cx {
 
     async fn from_request_parts(parts: &mut Parts, app: &App) -> WebResult<Self> {
         let Ok(lang) = Language::from_request_parts(parts, app).await;
+        let Ok(sidebar) = Sidebar::from_request_parts(parts, app).await;
         let here = parts.uri.path_and_query().map(ToString::to_string);
         let session = Session::from_request_parts(parts, app).await?;
         let Path(mut path) = parts
@@ -132,7 +135,8 @@ impl FromRequestParts<App> for Cx {
             .await
             .map_err(|_| Error::NotFound("page"))?;
         let slug = path.remove("ws").ok_or(Error::NotFound("page"))?;
-        Ok(Self::open(app, lang, session, slug, here.unwrap_or_default()).await?)
+        let here = here.unwrap_or_default();
+        Ok(Self::open(app, lang, session, slug, here, sidebar).await?)
     }
 }
 
@@ -144,6 +148,7 @@ impl Cx {
         session: Session,
         slug: String,
         here: String,
+        sidebar: Sidebar,
     ) -> Result<Self, Error> {
         let actor = session.actor.clone();
         let (access, workspaces, since) = app
@@ -162,6 +167,7 @@ impl Cx {
         Ok(Self {
             lang,
             here,
+            sidebar,
             session,
             access,
             workspaces: workspaces
@@ -196,6 +202,8 @@ impl Cx {
             csrf: &self.session.csrf,
             current,
             here: &self.here,
+            collapsed: self.sidebar.collapsed,
+            toggled: self.sidebar.used,
         };
         document(
             Document {
@@ -204,7 +212,7 @@ impl Cx {
             },
             html! {
                 a.skip href="#main" { (say!(self.lang, shell::skip_to_content)) }
-                div.app {
+                div.app.narrow[self.sidebar.collapsed] {
                     (navigation(&shell))
                     main #main { (content) }
                 }

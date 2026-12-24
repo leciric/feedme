@@ -85,6 +85,9 @@ api   web   mcp   cli        surfaces: parse, call a service, format the answer
   nothing builds. Any other language is offered once it has those of `texts/required.txt`, and says in English what
   it lacks ([Translating](translating.md)). A translation is data: its markup is held to the English, and escaped.
   A workspace has a language too, any of those, which only names the columns that its new boards start with.
+- **The sidebar collapses to its icons, without script.** A form sets a cookie for a year and leads back to the same
+  address, so every page arrives in the right state. A second cookie, which the next page clears, leaves the focus on
+  the button. At 640 px and under there are bars instead, and neither the button nor the collapsed state.
 - **Content is untrusted.** Agents write it, so markdown is sanitized, images from elsewhere become links, code
   and formulas are drawn on the server (`src/ui/markdown/`) with no script or style of their own,
   diagrams are drawn apart from the page (below), and the content security policy allows no inline script and no third-party request.

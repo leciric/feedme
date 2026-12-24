@@ -59,17 +59,21 @@
 .languages:popover-open { display: grid; grid-template-columns: repeat(2, auto); }
 .menu.languages button { text-align: var(--start); color: inherit; }
 .languages [aria-current] { font-weight: 600; }
-.language > button { anchor-name: --language; display: flex; align-items: center; gap: 6px; }
-.language svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; }
+.language > button { anchor-name: --language; }
+.language > button, .me form > button { display: flex; align-items: center; gap: 6px; }
+:is(.language, .logout, .fold) svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; }
+[dir="rtl"] :is(.logout, .fold) svg { scale: -1 1; }
 .menu .apart { border-top: 1px solid var(--line); }
 .shell nav { display: grid; gap: 1px; }
 .shell nav a { color: var(--muted); }
 .shell nav a[aria-current] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-.shell nav svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
+.shell nav svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
 /* The name has a row to itself: the words of the two buttons are as long as the language makes them. */
 .me { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-inline-start: 8px; }
 .me .who { display: flex; flex: 1 1 100%; align-items: center; gap: 8px; min-width: 0; }
-.me .language { margin-inline-start: -6px; }
+.me :is(.language, .fold) { margin-inline-start: -6px; }
+.fold { flex: 1 1 100%; }
+.logout svg { display: none; }
 .single .language { display: grid; justify-content: center; margin-top: 12px; }
 
 .page-header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
@@ -98,7 +102,18 @@
 .picker li a:hover { background: var(--hover); }
 .picker form { justify-content: space-between; }
 
+/* Only the icons, each where it was: the words are cut off, and still read out. */
+@media (width > 640px) {
+  .narrow { grid-template-columns: 49px minmax(0, 1fr); }
+  .narrow > .shell :is(.switcher, nav a, .me form > button) { width: 32px; gap: 9px; overflow: hidden; white-space: nowrap; }
+  .narrow .me { padding-inline-start: 6px; }
+  .narrow .me form { margin-inline-start: -6px; }
+  .narrow .me form > button { padding-inline: 8px; }
+  .narrow .logout svg { display: block; }
+}
+
 @media (max-width: 640px) {
+  .fold { display: none; }
   /* What gets the focus, or is linked to, must not end up under the two bars. */
   html { scroll-padding-block: 60px 72px; }
   .app { display: block; }

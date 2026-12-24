@@ -1475,6 +1475,171 @@ fn images_are_pasted_dropped_and_looked_at() {
     );
 }
 
+// ---- The sidebar ----
+
+/// Where something is: its left, top, right and bottom, in whole pixels.
+fn place(browser: &Browser, css: &str) -> [i64; 4] {
+    let place = browser.see(&format!(
+        "(({{ left, top, right, bottom }}) => [left, top, right, bottom].map(Math.round))\
+         (document.querySelector('{css}').getBoundingClientRect())"
+    ));
+    serde_json::from_value(place).unwrap()
+}
+
+/// With the button, and waits for the page that it brings.
+fn toggle_sidebar(browser: &Browser, collapsed: bool) {
+    browser.mark();
+    browser.click(".fold button");
+    browser.wait(
+        "the page again",
+        &format!(
+            "!window.mark && document.documentElement.dataset.stream === 'on' &&
+             !!document.querySelector('.app.narrow') === {collapsed}"
+        ),
+    );
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn the_sidebar_collapses_under_someone_who_writes() {
+    let site = Site::new();
+    let (key, _) = site.card("Discuss");
+    for n in 0..3 {
+        site.comment(&key, &format!("Before, {n}."));
+    }
+    let browser = Browser::of(&site);
+    let at = format!("/w/casa/cards/{key}?all=1&x=a%20b");
+    browser.follow(&site.url(&at));
+    let field = ".comment-form textarea";
+    let value = "document.querySelector('.comment-form textarea').value";
+    let focused = "document.activeElement.matches('.fold button')";
+    browser.type_in(field, "Half a thou");
+    let [_, _, side, _] = place(&browser, ".shell");
+    let icons = [
+        ".switcher .symbol",
+        ".shell nav svg",
+        ".me .avatar",
+        ".language svg",
+        ".fold svg",
+    ];
+    let before = icons.map(|css| place(&browser, css)[0]);
+    let button = place(&browser, ".fold svg");
+
+    for collapsed in [true, false] {
+        toggle_sidebar(&browser, collapsed);
+        assert_eq!(browser.see("location.pathname + location.search"), at);
+        assert_eq!(browser.see(value), "Half a thou");
+        // After live.js, which would go on in the draft.
+        assert!(browser.holds(focused), "collapsed: {collapsed}");
+        // The next click finds the button where it was.
+        assert_eq!(place(&browser, ".fold svg"), button);
+        let [_, _, now, _] = place(&browser, ".shell");
+        assert_eq!(place(&browser, "main")[0], now);
+        assert_eq!(now, if collapsed { 49 } else { side });
+        if collapsed {
+            for (css, was) in icons.iter().zip(before) {
+                let [left, _, right, _] = place(&browser, css);
+                assert!((left - was).abs() <= 2 && right <= 40, "{css} at {left}");
+            }
+        }
+    }
+    // From the page that has the focus there, the keyboard takes the same way.
+    browser.mark();
+    browser.press("\u{E007}");
+    browser.wait(
+        "the page again",
+        "!window.mark && document.querySelector('.app.narrow')",
+    );
+    browser.wait("the focus", focused);
+
+    // Loaded once more, it is an ordinary page.
+    browser.follow(&site.url("/w/casa/board"));
+    assert!(browser.holds("document.querySelector('.app.narrow')"));
+    assert!(!browser.holds("document.querySelector('.fold [autofocus]')"));
+}
+
+#[test]
+#[ignore = "needs ChromeDriver"]
+fn a_collapsed_sidebar_still_leads_everywhere() {
+    let site = Site::new();
+    let browser = Browser::signed_in(&site, "root");
+    browser.chrome("Network.enable", json!({}));
+    for (language, right_to_left) in [("en", false), ("ar", true)] {
+        let headers = json!({"headers": {"Accept-Language": language}});
+        browser.chrome("Network.setExtraHTTPHeaders", headers);
+        browser.width(1280);
+        browser.follow(&site.url("/w/casa/board"));
+        let button = place(&browser, ".fold svg");
+        toggle_sidebar(&browser, true);
+        assert_eq!(place(&browser, ".fold svg"), button);
+        // Nothing of the words is left to be seen, nor scrolled to.
+        assert!(browser.holds(
+            "document.querySelector('.shell').scrollWidth <= document.querySelector('.shell').clientWidth"
+        ));
+        assert!(browser.holds(
+            "[...document.querySelectorAll('.shell > .switcher, .shell nav a, .me form > button')].every((one) =>
+                one.offsetWidth === 32 && one.title && one.textContent.includes(one.title))"
+        ));
+
+        // Each icon is whole, and no part of a word shows beside it.
+        let wrong = browser.see(
+            "[...document.querySelectorAll('.shell > .switcher, .shell nav a, .me form > button')].filter((one) => {
+                const box = one.getBoundingClientRect();
+                const icon = one.querySelector('svg').getBoundingClientRect();
+                const words = document.createRange();
+                words.selectNodeContents(one.lastElementChild.matches('svg') ? one.lastChild : one.querySelector('.name'));
+                const shows = [...words.getClientRects()].some(({ left, right }) =>
+                    one.querySelector('.name')?.offsetWidth !== 0 && left < box.right - 1 && right > box.left + 1);
+                return icon.width < 14 || icon.left < box.left || icon.right > box.right || shows;
+            }).map((one) => one.textContent)",
+        );
+        assert_eq!(wrong, json!([]), "in {language}");
+
+        // The menus open beside the strip or over the page, whole, and at what opens them.
+        for (opener, menu) in [
+            (".switcher", "#workspaces"),
+            (".language > button", "#languages"),
+        ] {
+            browser.click(opener);
+            browser.wait(
+                "the menu",
+                &format!("document.querySelector('{menu}:popover-open')"),
+            );
+            let [left, top, right, bottom] = place(&browser, menu);
+            let [from, above, to, below] = place(&browser, opener);
+            assert!(
+                left >= 0 && right <= 1280 && top >= 0 && bottom <= 800,
+                "{menu} in {language}"
+            );
+            if right_to_left {
+                assert_eq!(right, to, "{menu} in {language}");
+            } else {
+                assert_eq!(left, from, "{menu} in {language}");
+            }
+            assert!(
+                top - below == 2 || above - bottom == 2,
+                "{menu} in {language}"
+            );
+            browser.press(ESCAPE);
+        }
+
+        // A phone has its bars, whatever was chosen.
+        browser.width(640);
+        let bars = "[...document.querySelectorAll('.shell nav a')].map((one) => [one.offsetWidth, one.offsetHeight]).join()";
+        assert!(browser.holds("document.querySelector('.fold').offsetWidth === 0"));
+        assert!(browser.holds(
+            "document.querySelector('main').offsetWidth === document.documentElement.clientWidth"
+        ));
+        let collapsed = browser.see(bars);
+        browser.run("document.querySelector('.app').classList.remove('narrow')");
+        assert_eq!(browser.see(bars), collapsed);
+
+        browser.width(1280);
+        browser.follow(&site.url("/w/casa/board"));
+        toggle_sidebar(&browser, false);
+    }
+}
+
 // ---- What people write ----
 
 #[test]
