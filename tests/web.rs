@@ -249,6 +249,129 @@ async fn pages_show_only_ones_own_workspaces() {
     assert!(nothing.contains("Nada encontrado"));
 }
 
+/// The button of the sidebar, up to its icon.
+fn fold(page: &str) -> &str {
+    let (_, form) = page.split_once("<form class=\"fold\"").unwrap();
+    let (_, button) = form.split_once("<button").unwrap();
+    button.split_once('>').unwrap().0
+}
+
+#[tokio::test]
+async fn the_sidebar_stays_as_it_was_left() {
+    let w = World::new();
+    let mut browser = Browser::new(&w);
+    browser.log_in("ana", PASSWORD, "/").await;
+    let address = "/workspaces/sidebar";
+    let here = "/w/casa/search?q=a&kind=card";
+    let names = ["Board", "Wiki", "Atividade", "Agentes", "Buscar", "Sair"];
+
+    let (_, page) = browser.get(here).await;
+    assert!(page.contains("<div class=\"app\">"));
+    assert!(page.contains("name=\"next\" value=\"/w/casa/search?q=a&amp;kind=card\""));
+    let button = fold(&page);
+    assert!(button.contains("value=\"collapsed\" aria-expanded=\"true\""));
+    assert!(!button.contains("autofocus"));
+    assert!(page.contains("</svg>Recolher menu</button>"));
+    for name in names {
+        assert!(!page.contains(&format!("title=\"{name}\"")), "{name}");
+    }
+
+    let token = csrf(&page);
+    let form = [("csrf", &*token), ("sidebar", "collapsed"), ("next", here)];
+    let chosen = browser.request("POST", address, &form).await;
+    assert_eq!(chosen.status(), StatusCode::SEE_OTHER);
+    assert_eq!(location(&chosen), here);
+    // Or live.js would take the focus from the button, to a comment being written.
+    assert_eq!(chosen.headers()[header::REFERRER_POLICY], "no-referrer");
+    let set = chosen.headers()[header::SET_COOKIE].to_str().unwrap();
+    for part in [
+        "feedme_sidebar=collapsed",
+        "HttpOnly",
+        "SameSite=Lax",
+        "Path=/",
+        "Max-Age=31536000",
+    ] {
+        assert!(set.contains(part), "{part} in {set}");
+    }
+
+    // The page that comes back has the focus on the button; those after it only the sidebar as it is.
+    for (path, focus) in [(here, true), (here, false), ("/w/casa/board", false)] {
+        let (_, page) = browser.get(path).await;
+        assert!(page.contains("<div class=\"app narrow\">"), "{path}");
+        let button = fold(&page);
+        assert!(button.contains("value=\"expanded\" aria-expanded=\"false\""));
+        assert!(button.contains("title=\"Expandir menu\""));
+        assert_eq!(button.contains("autofocus"), focus, "{path}");
+        // Every name is still there, and shows on hover.
+        for name in names {
+            assert!(page.contains(&format!("title=\"{name}\"")), "{name}");
+            assert!(page.contains(&format!("</svg>{name}</")), "{name}");
+        }
+    }
+
+    // It outlives the session.
+    let out = [("csrf", &*token)];
+    browser.request("POST", "/logout", &out).await;
+    browser.log_in("ana", PASSWORD, "/").await;
+    let (_, page) = browser.get("/w/casa/board").await;
+    assert!(page.contains("<div class=\"app narrow\">"));
+
+    let token = csrf(&page);
+    let back = "/w/casa/board";
+    let form = [("csrf", &*token), ("sidebar", "expanded"), ("next", back)];
+    let chosen = browser.request("POST", address, &form).await;
+    assert_eq!(location(&chosen), back);
+    let (_, page) = browser.get(back).await;
+    assert!(page.contains("<div class=\"app\">"));
+    assert!(fold(&page).contains("aria-expanded=\"true\" autofocus"));
+}
+
+#[tokio::test]
+async fn the_form_of_the_sidebar_is_checked() {
+    let w = World::new();
+    let mut browser = Browser::new(&w);
+    browser.log_in("ana", PASSWORD, "/").await;
+    let (_, page) = browser.get("/w/casa/board").await;
+    let token = csrf(&page);
+    let address = "/workspaces/sidebar";
+
+    for next in [
+        "//evil.example",
+        "https://evil.example/",
+        "/\\evil.example",
+        "",
+    ] {
+        let form = [("csrf", &*token), ("sidebar", "expanded"), ("next", next)];
+        let elsewhere = browser.request("POST", address, &form).await;
+        assert_eq!(location(&elsewhere), "/", "{next}");
+    }
+
+    let (ours, elsewhere) = (Some("same-origin"), Some("cross-site"));
+    let known = browser.cookies.clone();
+    for (cookies, site, token, sidebar, status) in [
+        (&known, ours, "x", "collapsed", StatusCode::FORBIDDEN),
+        (&known, ours, &*token, "hidden", StatusCode::BAD_REQUEST),
+        (
+            &known,
+            elsewhere,
+            &*token,
+            "collapsed",
+            StatusCode::FORBIDDEN,
+        ),
+        // Whoever has no session is asked to log in.
+        (&vec![], ours, &*token, "collapsed", StatusCode::SEE_OTHER),
+    ] {
+        (browser.cookies, browser.site) = (cookies.clone(), site);
+        let form = [("csrf", token), ("sidebar", sidebar), ("next", "/")];
+        let refused = browser.request("POST", address, &form).await;
+        assert_eq!(refused.status(), status, "{token} {sidebar}");
+        assert!(!refused.headers().contains_key(header::SET_COOKIE));
+        if status == StatusCode::SEE_OTHER {
+            assert!(location(&refused).starts_with("/login"));
+        }
+    }
+}
+
 #[tokio::test]
 async fn design_and_assets_need_no_login() {
     let w = World::new();

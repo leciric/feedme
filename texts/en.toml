@@ -185,6 +185,15 @@ en = "Skip to content"
 note = "The button that opens the list of languages, for screen readers and on hover."
 en = "Change the language"
 
+[shell.collapse_sidebar]
+note = "The button that leaves only the icons of the navigation, at the side of a wide screen."
+max = "18"
+en = "Collapse sidebar"
+
+[shell.expand_sidebar]
+note = "The same button, once there are only icons: for screen readers and on hover."
+en = "Expand sidebar"
+
 [shell.language]
 note = "Name of the list of languages, for screen readers."
 en = "Language"

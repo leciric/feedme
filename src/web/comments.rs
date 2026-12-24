@@ -23,6 +23,7 @@ use serde::Deserialize;
 
 use super::board::{card_page, card_path, comment_path};
 use super::session::{COOKIE, csrf_token, parse_form};
+use super::sidebar::Sidebar;
 use super::{Cx, Session, WebError, WebResult, login};
 use crate::files::Reading;
 use crate::service::attachments::{self, Upload};
@@ -586,6 +587,7 @@ pub(super) async fn resume(
     secret: String,
     next: &str,
     unsent: &Unsent,
+    sidebar: Sidebar,
 ) -> Option<Html> {
     let session = Session::open(app, secret, None).await.ok()?;
     if session.user.id != unsent.author {
@@ -597,7 +599,7 @@ pub(super) async fn resume(
         ["w", ws, "cards", card, "comments", id, "edit"] => (ws, card, Some(id)),
         _ => return None,
     };
-    let cx = Cx::open(app, lang, session, ws.into(), next.into()).await;
+    let cx = Cx::open(app, lang, session, ws.into(), next.into(), sidebar).await;
     let cx = cx.ok()?;
     let text = lines(&unsent.body);
     let back = Some(Back::Unsent {

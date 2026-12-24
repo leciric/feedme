@@ -159,6 +159,14 @@ pt-BR = "Pular para o conteúdo"
 en = "Change the language"
 pt-BR = "Mudar o idioma"
 
+[shell.collapse_sidebar]
+en = "Collapse sidebar"
+pt-BR = "Recolher menu"
+
+[shell.expand_sidebar]
+en = "Expand sidebar"
+pt-BR = "Expandir menu"
+
 [shell.language]
 en = "Language"
 pt-BR = "Idioma"

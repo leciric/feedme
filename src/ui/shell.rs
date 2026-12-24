@@ -67,17 +67,23 @@ pub struct Shell<'a> {
     pub user_href: &'a str,
     pub csrf: &'a str,
     pub current: Nav,
-    /// The page's own address, to come back to in another language.
+    /// The page's own address, to come back to in another language, or with the sidebar in its other state.
     pub here: &'a str,
+    /// The sidebar is only its icons. A narrow screen has bars instead, and nothing of it.
+    pub collapsed: bool,
+    /// The button that collapses it brought this page, and keeps the focus.
+    pub toggled: bool,
 }
 
 /// The navigation: a sidebar, or a top bar plus a bottom bar on a narrow screen.
 pub fn navigation(shell: &Shell) -> Html {
     let lang = shell.lang;
     let (slug, name) = shell.workspace;
+    // The words are still there to be read out, but cut off: whoever sees the icons gets them on hover.
+    let title = |words| shell.collapsed.then_some(words);
     html! {
         header.shell {
-            button.switcher type="button" popovertarget="workspaces" {
+            button.switcher type="button" popovertarget="workspaces" title=[title(name)] {
                 (symbol())
                 span.name { (name) }
                 span.chevron aria-hidden="true" {}
@@ -93,7 +99,7 @@ pub fn navigation(shell: &Shell) -> Html {
             nav aria-label=(say!(lang, shell::main)) {
                 @for item in Nav::ALL {
                     @let (label, path, icon) = item.parts(lang);
-                    a href={ "/w/" (slug) "/" (path) }
+                    a href={ "/w/" (slug) "/" (path) } title=[title(label)]
                       aria-current=[(item == shell.current).then_some("page")] {
                         svg viewBox="0 0 16 16" aria-hidden="true" { path d=(icon) {} }
                         (label)
@@ -108,8 +114,32 @@ pub fn navigation(shell: &Shell) -> Html {
                 (language_switch(lang, shell.csrf, shell.here))
                 form.logout method="post" action="/logout" {
                     (csrf_field(shell.csrf))
-                    button.quiet { (say!(lang, shell::log_out)) }
+                    button.quiet title=[title(say!(lang, shell::log_out))] {
+                        svg viewBox="0 0 16 16" aria-hidden="true" { path d="M6.5 2.5h-4v11h4M6 8h7.5M10.5 5l3 3-3 3" {} }
+                        (say!(lang, shell::log_out))
+                    }
                 }
+                (sidebar_switch(shell))
+            }
+        }
+    }
+}
+
+/// Collapses the sidebar to its icons, or expands it. No script: it sets a cookie and leads back to `here`.
+fn sidebar_switch(shell: &Shell) -> Html {
+    let (value, label) = if shell.collapsed {
+        ("expanded", say!(shell.lang, shell::expand_sidebar))
+    } else {
+        ("collapsed", say!(shell.lang, shell::collapse_sidebar))
+    };
+    html! {
+        form.fold method="post" action="/workspaces/sidebar" {
+            (csrf_field(shell.csrf))
+            input type="hidden" name="next" value=(shell.here);
+            button.quiet name="sidebar" value=(value) aria-expanded=(!shell.collapsed)
+              title=[shell.collapsed.then_some(label)] autofocus[shell.toggled] {
+                svg viewBox="0 0 16 16" aria-hidden="true" { path d="M2 3h12v10H2zM6 3v10" {} }
+                (label)
             }
         }
     }
@@ -176,6 +206,8 @@ pub fn samples(lang: Language) -> Vec<Sample> {
         csrf: "",
         current: Nav::Board,
         here: "/design",
+        collapsed: false,
+        toggled: false,
     };
     vec![(
         say!(lang, design::navigation),

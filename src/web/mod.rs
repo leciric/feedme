@@ -1,7 +1,7 @@
 //! The web UI, for people: server-rendered pages behind a session cookie. It reads; its only
 //! writes are logging in and out, commenting (with images, which are attached to the card, and correcting
-//! that), reports of abuse, a cookie with the language, and what admins manage: boards and columns, agents and
-//! their tokens. What the instance's admins do about abuse is under /admin.
+//! that), reports of abuse, cookies with the language and the state of the sidebar, and what admins manage: boards
+//! and columns, agents and their tokens. What the instance's admins do about abuse is under /admin.
 
 mod activity;
 mod admin;
@@ -21,6 +21,7 @@ mod login;
 mod report;
 mod search;
 mod session;
+mod sidebar;
 mod wiki;
 mod workspaces;
 
@@ -42,6 +43,7 @@ pub fn router() -> Router<App> {
         .merge(admin::router())
         .merge(login::router())
         .merge(language::router())
+        .merge(sidebar::router())
         .merge(board::router())
         .merge(board_settings::router())
         .merge(agents::router())
@@ -57,6 +59,7 @@ pub fn router() -> Router<App> {
         .merge(assets::router())
         .fallback(async || WebError::from(Error::NotFound("page")))
         .layer(middleware::from_fn(same_origin))
+        .layer(middleware::from_fn(sidebar::forget_use))
         .layer(middleware::from_fn(error::pages))
 }
 

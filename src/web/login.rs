@@ -11,6 +11,7 @@ use tokio::sync::Semaphore;
 
 use super::comments::{self, Unsent};
 use super::session::{COOKIE, csrf_token, parse_form};
+use super::sidebar::Sidebar;
 use super::workspaces::after_login;
 use super::{CsrfForm, Session, WebResult};
 use crate::http::client_address;
@@ -198,7 +199,8 @@ async fn log_in(
         Ok((auth::LoggedIn { session, device }, to)) => {
             let written = match &unsent {
                 Some(unsent) => {
-                    comments::resume(&app, lang, session.clone(), local_path(&next), unsent).await
+                    let (secret, next) = (session.clone(), local_path(&next));
+                    comments::resume(&app, lang, secret, next, unsent, Sidebar::of(&jar)).await
                 }
                 None => None,
             };
